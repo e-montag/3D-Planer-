@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>План Квартири</title>
+<meta name="theme-color" content="#0E2A3E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Планувальник">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="app-header">
+    <div>
+      <h1>ПЛАН КВАРТИРИ</h1>
+      <div class="subtitle" id="header-sub">0 кімнат · 0 м²</div>
+    </div>
+  </header>
+
+  <!-- ROOMS VIEW -->
+  <section class="view active" id="view-rooms">
+    <div class="section-title">Кімнати</div>
+    <div id="rooms-list"></div>
+    <button class="fab" id="btn-add-room">+</button>
+  </section>
+
+  <!-- PLAN 2D VIEW -->
+  <section class="view" id="view-plan">
+    <div class="section-title">2D-план (вигляд зверху)</div>
+    <div class="plan-toolbar">
+      <button class="btn btn-ghost btn-small" id="plan-zoom-out">− масштаб</button>
+      <button class="btn btn-ghost btn-small" id="plan-zoom-in">+ масштаб</button>
+      <button class="btn btn-ghost btn-small" id="plan-rotate-room">↻ повернути</button>
+    </div>
+    <div id="plan-canvas-wrap">
+      <canvas id="plan-canvas"></canvas>
+    </div>
+    <div class="plan-hint">Перетягни кімнату пальцем, щоб розмістити її відносно інших. Обери кімнату, тоді натисни «↻ повернути» для повороту на 90°.</div>
+  </section>
+
+  <!-- 3D VIEW -->
+  <section class="view" id="view-3d">
+    <div class="section-title">3D-модель</div>
+    <div class="viewer-toolbar">
+      <button class="btn btn-fill btn-small" id="btn-mode-orbit">🔄 Огляд</button>
+      <button class="btn btn-ghost btn-small" id="btn-mode-walk">🚶 Прогулянка</button>
+      <button class="btn btn-ghost btn-small" id="btn-rebuild-3d">⟳ Оновити</button>
+    </div>
+    <div id="viewer-wrap">
+      <canvas id="three-canvas"></canvas>
+      <div class="viewer-overlay">
+        <span id="viewer-info">—</span>
+        <span id="viewer-mode-label">Огляд</span>
+      </div>
+      <div class="joystick" id="joy-move" style="display:none">
+        <div class="knob" id="joy-move-knob"></div>
+      </div>
+      <div class="joystick" id="joy-look" style="display:none">
+        <div class="knob" id="joy-look-knob"></div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabbar">
+    <button class="tab-btn active" data-view="view-rooms"><span class="icon">▤</span>Кімнати</button>
+    <button class="tab-btn" data-view="view-plan"><span class="icon">▦</span>План</button>
+    <button class="tab-btn" data-view="view-3d"><span class="icon">◈</span>3D-модель</button>
+  </nav>
+
+</div>
+
+<!-- ===================== ROOM EDIT MODAL ===================== -->
+<div class="modal-backdrop hidden" id="modal-room">
+  <div class="modal-sheet" style="position:relative">
+    <button class="modal-close-x" data-close="modal-room">×</button>
+    <div class="modal-title" id="room-modal-title">Нова кімната</div>
+    <div class="modal-sub">Виміряй стіни додатком «Мірило» або камерою нижче.</div>
+
+    <label>Назва кімнати</label>
+    <input type="text" id="room-name" placeholder="Наприклад: Вітальня">
+
+    <label>Форма приміщення</label>
+    <div class="shape-toggle">
+      <button class="btn btn-fill btn-small" id="shape-rect" data-shape="rect">Прямокутна</button>
+      <button class="btn btn-ghost btn-small" id="shape-poly" data-shape="poly">Довільна (кути)</button>
+    </div>
+
+    <!-- rectangular fields -->
+    <div id="fields-rect">
+      <div class="field-row">
+        <div>
+          <label>Довжина, м</label>
+          <div class="field-with-btn">
+            <input type="number" step="0.01" id="rect-length" placeholder="4.20">
+            <button class="btn btn-ghost btn-small" data-measure-target="rect-length">📷</button>
+          </div>
+        </div>
+        <div>
+          <label>Ширина, м</label>
+          <div class="field-with-btn">
+            <input type="number" step="0.01" id="rect-width" placeholder="3.10">
+            <button class="btn btn-ghost btn-small" data-measure-target="rect-width">📷</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- polygon (turtle) fields -->
+    <div id="fields-poly" class="hidden">
+      <div id="segments-list"></div>
+      <button class="btn btn-ghost btn-small btn-block" id="btn-add-segment">+ Додати стіну</button>
+      <div class="closure-note" id="closure-note">Додай хоча б 3 стіни.</div>
+    </div>
+
+    <label>Висота стелі, м</label>
+    <input type="number" step="0.01" id="room-height" value="2.60">
+
+    <div class="modal-actions">
+      <button class="btn btn-danger hidden" id="btn-delete-room">Видалити</button>
+      <button class="btn btn-fill" id="btn-save-room">Зберегти</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== CAMERA MEASURE MODAL ===================== -->
+<div class="modal-backdrop hidden" id="modal-measure">
+  <div class="modal-sheet" style="position:relative">
+    <button class="modal-close-x" data-close="modal-measure">×</button>
+    <div class="modal-title">📷 Вимір камерою (наближено)</div>
+    <div class="modal-sub" id="measure-step-hint">Крок 1 з 3: введи висоту телефону над підлогою</div>
+
+    <div id="measure-setup">
+      <label>Висота телефону від підлоги, м</label>
+      <input type="number" step="0.01" id="measure-phone-height" value="1.20">
+      <button class="btn btn-fill btn-block" id="btn-start-measure" style="margin-top:16px">Увімкнути камеру</button>
+      <div class="closure-note" style="margin-top:12px">Стань нерухомо в одній точці. Наведи приціл на основу однієї стіни стіни, натисни «Точка A», потім, не рухаючись з місця, поверни телефон на другу точку стіни і натисни «Точка B».</div>
+    </div>
+
+    <div id="measure-camera" class="hidden">
+      <div class="measure-cam-wrap">
+        <video id="measure-video" autoplay playsinline muted></video>
+        <div class="measure-crosshair"></div>
+        <div class="measure-readout" id="measure-readout">Наведи приціл на основу стіни (точка A)</div>
+      </div>
+      <div class="measure-steps">
+        <div class="dot" id="dot-a"></div>
+        <div class="dot" id="dot-b"></div>
+        <div class="dot" id="dot-r"></div>
+      </div>
+      <button class="btn btn-fill btn-block" id="btn-measure-tap" style="margin-top:12px">Точка A</button>
+    </div>
+
+    <div id="measure-result" class="hidden">
+      <div class="closure-note ok" id="measure-result-text"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="btn-measure-retry">Ще раз</button>
+        <button class="btn btn-fill" id="btn-measure-apply">Застосувати</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
+<script src="js/rooms.js"></script>
+<script src="js/plan2d.js"></script>
+<script src="js/viewer3d.js"></script>
+<script src="js/measure.js"></script>
+<script src="js/app.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
